@@ -1,76 +1,141 @@
 # ventuno-operator
 
-An isolated, MIT open-source **Freehand-hybrid operator** for the **Arduino VENTUNO Q** (Dragonwing IQ-8275 Linux MPU + STM32H5 MCU + 40 TOPS Hexagon NPU + App Lab + ROS 2).
+**An MIT open-source, Freehand-hybrid AI operator for the Arduino VENTUNO Q** — built to run fast on local 9B–35B models (`qwen4-35B-A3B`, `inkling`, Ollama / `llama.cpp`) as well as frontier APIs, with **zero external Python dependencies**.
 
-Designed for local 9B–35B OpenAI-compatible models as well as frontier APIs, and embeddable in web HMIs via a typed event stream. Runs on **Python stdlib only** — zero external runtime dependencies so it works out of the box on a fresh VENTUNO Q board.
+> **Linux MPU (Dragonwing IQ-8275) · STM32H5 MCU · 40 TOPS Hexagon NPU · Arduino App Lab · ROS 2**
+
+---
+
+## Why this exists
+
+Most coding/ops agents break on edge hardware + local models for one of two reasons:
+1. **Heavy frameworks** ship 14k+ token system prompts and 20+ rigid tools — choking local model prefill before the first token.
+2. **Zero-guidance loops** (pure Freehand) leave 9B–35B models guessing board-specific pinouts, `arduino-app-cli` flags, or ROS 2 DDS quirks.
+
+`ventuno-operator` takes a **Freehand-hybrid** middle path:
+
+- **One tool (`bash`)** — the model batches multi-step checks into single shell scripts instead of burning turns.
+- **~1.7k-token initial prompt** — fast prefill on local unified memory / edge GPUs.
+- **Surgical retrieval (`vq-docs`)** — deterministic Okapi BM25 search + exact line-range reads (`300` tokens instead of dumping a `25,000`-token manual).
+- **Task-routed micro-skills (`skills/`)** — tiny, read-only playbooks (`ventuno-bringup`, `app-lab-deploy`, `npu-qnn`, `gpio-peripherals`, `edl-recovery`, and `ros2-*` edge triage) loaded only when relevant.
+- **Editable context + auto stdout spill** — noisy `dmesg`/`colcon`/`journalctl` outputs (>120 lines) spill to log files with head/tail previews, and the model can prune `{transcript_path}` itself.
+- **Pure Python 3.11+ stdlib** — no `pip` dependency tree; runs on your laptop over SSH or directly on the VENTUNO Q.
+
+---
 
 ## Architecture
 
-- **Single-tool Freehand loop (`ventuno_op/loop.py`)**: Exposes a single `bash(command, timeout_s=60)` tool to the model, with a concise ~250-word system prompt, automatic stdout spill (`>120` lines saved to `<session_dir>/outputs/turn_<n>.log` with head/tail preview), editable `{transcript_path}` with SHA-256 reload detection, token/latency turn meter, and typed streaming events (`run_stream`).
-- **Dual target transport (`ventuno_op/transport.py`)**: Execute `bash` locally (`--target local`) or remotely over SSH (`--target ssh://user@host[:port]`) with `BatchMode=yes` and `ConnectTimeout=10`.
-- **Deterministic BM25 docs (`ventuno_op/docs.py`)**: `vq-docs search "<query>"` and `vq-docs read <file> <start> <end>` over `docs/` (including `ros2-on-edge.md`, `ros2-qos-and-dds.md`, and `ros2-cli-cheatsheet.md`), `VENTUNO_DOCS_DIRS`, any `extra_docs_dirs`, and optionally cached upstream ROS 2 docs.
-- **Task-routed micro-skills (`ventuno_op/skills.py`)**: Read-only micro-skills (`skills/*/SKILL.md` + `extra_skills_dirs`) matched on demand by frontmatter description.
-- **Safety gate (`ventuno_op/safety.py`)**: Read-only-first discipline with explicit approval callback gating for destructive or state-altering commands (`edl`, `flash`, `dd`, `rm -rf`, `apt purge`, `reboot`, etc.).
+```text
+  User / CLI / Web HMI (SSE)
+           │
+           ▼
+  ┌──────────────────────────────────────────────────────────┐
+  │  ventuno_op.loop (Freehand-hybrid, typed event stream)   │
+  │  • 1 tool: bash(command, timeout_s)                      │
+  │  • Editable {transcript_path} + auto stdout spill (>120L)│
+  │  • Turn meter (tokens, cumulative, elapsed ms)           │
+  └──────┬──────────────────────┬────────────────────┬───────┘
+         │                      │                    │
+         ▼                      ▼                    ▼
+  ┌──────────────┐      ┌───────────────┐    ┌───────────────┐
+  │  safety.py   │      │  vq-docs      │    │  skills/      │
+  │  Read-only   │      │  BM25 search  │    │  Task-routed  │
+  │  first +     │      │  & line-range │    │  micro-skills │
+  │  approval    │      │  read (.md/.rst)   │  (read-only)  │
+  └──────┬───────┘      └───────────────┘    └───────────────┘
+         │
+         ▼
+  ┌──────────────────────────────────────────────────────────┐
+  │  transport.py: --target local  OR  --target ssh://u@host │
+  └──────────────────────────────────────────────────────────┘
+```
+
+### Measured in the field (local `qwen4-35B-A3B` over SSH to VENTUNO Q)
+- **Board health audit:** 4 turns, ~48 s wall clock, 1,724 Turn-1 prompt tokens, **$0 API cost**.
+- **ROS 2 graph triage:** 5 turns — isolated a `ROS_AUTOMATIC_DISCOVERY_RANGE` (`LOCALHOST` vs `SUBNET` daemon) mismatch, enumerated live nodes/topics, measured topic `hz` & JPEG frame freshness, and flagged a dead-input topic (`0` publishers / `1` subscriber) without touching state.
+
+---
 
 ## Quick Start
 
-Run directly from the repository with zero `pip install` friction:
+Clone and run directly with Python `>=3.11` (no `pip install` required):
 
 ```bash
-# Inspect docs CLI
-python3 -m ventuno_op.docs --help
+git clone https://github.com/BOTIQ-MACHINA/ventuno-operator.git
+cd ventuno-operator
+
+# 1) Search built-in VENTUNO Q & ROS 2 docs
 python3 -m ventuno_op.docs search "Hexagon NPU Q4_0"
+python3 -m ventuno_op.docs search "QoS durability ROS_DOMAIN_ID"
 
-# Run one-shot query against a local OpenAI-compatible server
+# 2) One-shot health check against a remote VENTUNO Q over SSH (local llama.cpp / Ollama)
 python3 -m ventuno_op.cli \
-  --base-url http://127.0.0.1:8080/v1 \
-  --model qwen4-35B-A3B \
-  --target local \
-  -q "Check system health, disk space, and App Lab status"
+  --base-url http://127.0.0.1:18090/v1 \
+  --model qwen4 \
+  --target ssh://arduino@ventunoq \
+  -q "Check OS, disk, memory, App Lab apps, and active ROS 2 nodes/topics."
 
-# Interactive REPL targeting a remote VENTUNO Q over SSH
+# 3) Interactive REPL directly on the board
 python3 -m ventuno_op.cli \
-  --base-url http://127.0.0.1:8080/v1 \
-  --target ssh://ubuntu@ventuno-q.local
+  --base-url http://127.0.0.1:11434/v1 \
+  --model qwen4 \
+  --target local
 ```
 
-Or install in editable mode to register `ventuno-op` and `vq-docs` on `PATH`:
+Optional editable install (adds `ventuno-op` and `vq-docs` to `PATH`):
 
 ```bash
 pip install --no-build-isolation -e .
 ```
 
-## Documentation & Upstream ROS 2 Docs
+Use `--json` for NDJSON event streaming (`turn_start`, `meter`, `tool_call`, `tool_output`, `approval_required`, `transcript_edited`, `final_answer`, `error`).
 
-Built-in MIT documentation lives in `docs/`, including:
-- `docs/ros2-on-edge.md` — edge sourcing, discovery, QoS, and camera bandwidth
-- `docs/ros2-qos-and-dds.md` — QoS durability/reliability compatibility, `ROS_DOMAIN_ID`, discovery range, and RMW (`rmw_fastrtps_cpp` / `rmw_cyclonedds_cpp`) configuration
-- `docs/ros2-cli-cheatsheet.md` — `ros2 topic`, `ros2 node`, `ros2 service`, `ros2 doctor`, and `ros2 daemon` debugging
+---
 
-Both `OperatorConfig.resolved_docs_dirs()` (`ventuno-op`) and `vq-docs` resolve documentation directories in order:
-1. Built-in `docs/` (or `OperatorConfig.docs_dir` if overridden)
-2. `${XDG_CACHE_HOME:-$HOME/.cache}/ventuno-operator/ros2-docs` (auto-included if present)
-3. Colon-separated directories from `VENTUNO_DOCS_DIRS` (e.g. `export VENTUNO_DOCS_DIRS=/path/one:/path/two`)
-4. Explicit `extra_docs_dirs` / `--extra-docs-dir` / `--docs-dir` flags
+## Included Skills & Docs
 
-To optionally index official upstream ROS 2 docs locally (not vendored into git; upstream `LICENSE`/`NOTICE` preserved):
+### Micro-skills (`skills/`)
+- **Board & Hardware:** `ventuno-bringup`, `app-lab-deploy`, `npu-qnn`, `gpio-peripherals`, `edl-recovery`
+- **ROS 2 Edge Debugging:** `ros2-graph-triage`, `ros2-edge-node-ops`, `ros2-camera-and-images`
+
+### Docs (`docs/` + optional upstream ROS 2 cache)
+- `docs/ventuno-q-overview.md` — IQ-8275, STM32H5 MCU, Bridge, memory/storage layout
+- `docs/app-lab-cli.md` — `arduino-app-cli` lifecycle, Bricks, logs, cleanup
+- `docs/npu-and-local-ai.md` — Hexagon NPU / QNN vs `llama.cpp` / GGUF tradeoffs
+- `docs/ros2-on-edge.md`, `docs/ros2-qos-and-dds.md`, `docs/ros2-cli-cheatsheet.md` — QoS matrices, `ROS_DOMAIN_ID`, DDS discovery, `ros2 topic/node/doctor`
+
+To index the full official upstream ROS 2 documentation locally (not vendored into git; upstream `LICENSE`/`NOTICE` preserved):
 
 ```bash
 ./scripts/fetch_ros2_docs.sh
 ```
 
-This shallow-clones `ros2/ros2_documentation` (CC-BY-4.0) and `ros2/design` (Apache-2.0) into `${XDG_CACHE_HOME:-$HOME/.cache}/ventuno-operator/ros2-docs`, after which `vq-docs` and `ventuno-op` automatically include them (indexing both `.md` and `.rst` files).
+This shallow-clones `ros2/ros2_documentation` (CC-BY-4.0) and `ros2/design` (Apache-2.0) into `${XDG_CACHE_HOME:-$HOME/.cache}/ventuno-operator/ros2-docs`, which `vq-docs` and `ventuno-op` automatically index (`.md` and `.rst`). You can also pass `--extra-docs-dir` or `VENTUNO_DOCS_DIRS=/path/a:/path/b`.
 
-## Embedding in a Web HMI (SSE)
+---
 
-See [examples/embed_sse.py](examples/embed_sse.py) for a minimal stdlib HTTP server that streams `loop.run_stream()` events over Server-Sent Events (SSE), wires an interactive `/approve` callback for `ApprovalRequired`, and mounts `extra_skills_dirs`.
+## Embedding in Your Own HMI / Web UI
 
-## Running Tests
+`ventuno_op.loop.run_stream()` is a pure-Python generator yielding typed event objects, with an explicit `approval_cb` hook for destructive commands (`edl`, `flash`, `dd`, `rm -rf`, `apt purge`, `reboot`, `mkfs`).
+
+- Mount private/application-specific runbooks at runtime with `--extra-skills-dir` and `--extra-docs-dir` while keeping the open-source core clean.
+- See [`examples/embed_sse.py`](examples/embed_sse.py) for a working stdlib SSE server + `/approve` endpoint.
+
+---
+
+## Safety Model
+
+- **Read-only by default:** the prompt and safety gate enforce inspection before mutation.
+- **Fail-closed approvals:** destructive commands raise `ApprovalRequired` and are denied unless an interactive prompt or custom `approval_cb` approves them (or `--yes` is explicitly passed).
+
+---
+
+## Tests
 
 ```bash
 python3 -m unittest discover -s tests -v
 ```
 
-## License
+---
 
-MIT — see [LICENSE](LICENSE).
+Built by **[BOTIQ MACHINA](https://github.com/BOTIQ-MACHINA)** · Released under the [MIT License](LICENSE).
