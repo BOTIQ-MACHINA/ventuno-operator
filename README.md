@@ -27,43 +27,25 @@ Most coding/ops agents break on edge hardware + local models for one of two reas
 
 ```mermaid
 flowchart TB
-    subgraph Entry["Interfaces (Typed Event Stream)"]
-        CLI["ventuno-op CLI<br/>REPL · -q · --json"]
-        HMI["Web HMI / SSE<br/>examples/embed_sse.py"]
+    L1["<b>1. Interfaces</b><br/>ventuno-op CLI (REPL · -q · --json)  |  Web HMI (SSE + /approve)"]
+
+    subgraph L2["<b>2. Freehand-Hybrid Harness</b>"]
+        direction LR
+        Skills["Skill Router<br/><i>micro-skills</i>"] --> Loop["LLM Loop<br/><i>~1.7k tok · 1 bash tool</i>"] --> Ctx["Context Control<br/><i>Spill >120L · Editable Transcript · Meter</i>"]
     end
 
-    subgraph Harness["Freehand-Hybrid Harness (ventuno_op/loop.py)"]
-        Router["Skill Router (skills.py)<br/>BM25 match on frontmatter<br/>+ --extra-skills-dir"]
-        Prompt["Minimal Prompt (~1.7k tok)<br/>~250-word Freehand core<br/>+ matched micro-skill"]
-        LLM["OpenAI-Compat Model<br/>qwen4 · inkling · Ollama · API"]
-        Tool["Single Tool: bash(cmd, timeout_s)"]
-        Spill["Auto Stdout Spill<br/>>120L → turn_N.log + head/tail"]
-        Transcript["Editable {transcript_path}<br/>SHA-256 change reload + Turn Meter"]
-
-        Router --> Prompt --> LLM
-        LLM -->|tool_call| Tool
-        Spill --> Transcript --> LLM
+    subgraph L3["<b>3. Knowledge &amp; Safety</b>"]
+        direction LR
+        Docs["vq-docs<br/><i>BM25 search + line read</i>"]
+        Safety["Safety Gate<br/><i>read-only first · ApprovalRequired</i>"]
     end
 
-    subgraph Knowledge["Surgical Knowledge (docs.py)"]
-        VQDocs["vq-docs CLI<br/>BM25 search · line-range read"]
-        Docs["docs/ + VENTUNO_DOCS_DIRS<br/>+ cached ros2-docs (.md/.rst)"]
-        VQDocs --> Docs
-    end
+    L4["<b>4. Target Hardware</b><br/>--target local  |  --target ssh://user@host  →  <b>Arduino VENTUNO Q</b> (Linux · App Lab · NPU · ROS 2)"]
 
-    subgraph Execution["Safety & Dual Transport"]
-        Safety["safety.py<br/>Read-only first · fail-closed<br/>ApprovalRequired gate"]
-        Local["--target local<br/>subprocess bash"]
-        SSH["--target ssh://user@host<br/>BatchMode · ConnectTimeout=10"]
-        Board["Arduino VENTUNO Q<br/>Linux · App Lab · NPU · ROS 2"]
-
-        Safety -->|approved| Local & SSH --> Board
-    end
-
-    CLI & HMI <-->|run_stream events / approval_cb| Harness
-    Tool --> Safety
-    Tool -.->|vq-docs search / read| VQDocs
-    Board -->|stdout / exit_code| Spill
+    L1 --> L2
+    Loop --> Docs
+    Loop --> Safety
+    L3 --> L4
 ```
 
 ### Measured in the field (local `qwen4-35B-A3B` over SSH to VENTUNO Q)
