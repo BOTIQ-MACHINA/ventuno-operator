@@ -25,29 +25,45 @@ Most coding/ops agents break on edge hardware + local models for one of two reas
 
 ## Architecture
 
-```text
-  User / CLI / Web HMI (SSE)
-           │
-           ▼
-  ┌──────────────────────────────────────────────────────────┐
-  │  ventuno_op.loop (Freehand-hybrid, typed event stream)   │
-  │  • 1 tool: bash(command, timeout_s)                      │
-  │  • Editable {transcript_path} + auto stdout spill (>120L)│
-  │  • Turn meter (tokens, cumulative, elapsed ms)           │
-  └──────┬──────────────────────┬────────────────────┬───────┘
-         │                      │                    │
-         ▼                      ▼                    ▼
-  ┌──────────────┐      ┌───────────────┐    ┌───────────────┐
-  │  safety.py   │      │  vq-docs      │    │  skills/      │
-  │  Read-only   │      │  BM25 search  │    │  Task-routed  │
-  │  first +     │      │  & line-range │    │  micro-skills │
-  │  approval    │      │  read (.md/.rst)   │  (read-only)  │
-  └──────┬───────┘      └───────────────┘    └───────────────┘
-         │
-         ▼
-  ┌──────────────────────────────────────────────────────────┐
-  │  transport.py: --target local  OR  --target ssh://u@host │
-  └──────────────────────────────────────────────────────────┘
+```mermaid
+flowchart TB
+    subgraph Entry["Interfaces (Typed Event Stream)"]
+        CLI["ventuno-op CLI<br/>REPL · -q · --json"]
+        HMI["Web HMI / SSE<br/>examples/embed_sse.py"]
+    end
+
+    subgraph Harness["Freehand-Hybrid Harness (ventuno_op/loop.py)"]
+        Router["Skill Router (skills.py)<br/>BM25 match on frontmatter<br/>+ --extra-skills-dir"]
+        Prompt["Minimal Prompt (~1.7k tok)<br/>~250-word Freehand core<br/>+ matched micro-skill"]
+        LLM["OpenAI-Compat Model<br/>qwen4 · inkling · Ollama · API"]
+        Tool["Single Tool: bash(cmd, timeout_s)"]
+        Spill["Auto Stdout Spill<br/>>120L → turn_N.log + head/tail"]
+        Transcript["Editable {transcript_path}<br/>SHA-256 change reload + Turn Meter"]
+
+        Router --> Prompt --> LLM
+        LLM -->|tool_call| Tool
+        Spill --> Transcript --> LLM
+    end
+
+    subgraph Knowledge["Surgical Knowledge (docs.py)"]
+        VQDocs["vq-docs CLI<br/>BM25 search · line-range read"]
+        Docs["docs/ + VENTUNO_DOCS_DIRS<br/>+ cached ros2-docs (.md/.rst)"]
+        VQDocs --> Docs
+    end
+
+    subgraph Execution["Safety & Dual Transport"]
+        Safety["safety.py<br/>Read-only first · fail-closed<br/>ApprovalRequired gate"]
+        Local["--target local<br/>subprocess bash"]
+        SSH["--target ssh://user@host<br/>BatchMode · ConnectTimeout=10"]
+        Board["Arduino VENTUNO Q<br/>Linux · App Lab · NPU · ROS 2"]
+
+        Safety -->|approved| Local & SSH --> Board
+    end
+
+    CLI & HMI <-->|run_stream events / approval_cb| Harness
+    Tool --> Safety
+    Tool -.->|vq-docs search / read| VQDocs
+    Board -->|stdout / exit_code| Spill
 ```
 
 ### Measured in the field (local `qwen4-35B-A3B` over SSH to VENTUNO Q)
