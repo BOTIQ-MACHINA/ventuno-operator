@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ventuno-operator"
+version = "0.1.0"
+description = "Freehand-hybrid operator for the Arduino VENTUNO Q (Linux + MCU + NPU + App Lab + ROS 2)"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+ventuno-op = "ventuno_op.cli:main"
+vq-docs = "ventuno_op.docs:main"
+
+[tool.setuptools.packages.find]
+include = ["ventuno_op*"]
