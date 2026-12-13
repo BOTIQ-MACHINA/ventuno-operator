@@ -25,28 +25,7 @@ Most coding/ops agents break on edge hardware + local models for one of two reas
 
 ## Architecture
 
-```mermaid
-flowchart TB
-    L1["<b>1. Interfaces</b><br/>ventuno-op CLI (REPL · -q · --json)  |  Web HMI (SSE + /approve)"]
-
-    subgraph L2["<b>2. Freehand-Hybrid Harness</b>"]
-        direction LR
-        Skills["Skill Router<br/><i>micro-skills</i>"] --> Loop["LLM Loop<br/><i>~1.7k tok · 1 bash tool</i>"] --> Ctx["Context Control<br/><i>Spill >120L · Editable Transcript · Meter</i>"]
-    end
-
-    subgraph L3["<b>3. Knowledge &amp; Safety</b>"]
-        direction LR
-        Docs["vq-docs<br/><i>BM25 search + line read</i>"]
-        Safety["Safety Gate<br/><i>read-only first · ApprovalRequired</i>"]
-    end
-
-    L4["<b>4. Target Hardware</b><br/>--target local  |  --target ssh://user@host  →  <b>Arduino VENTUNO Q</b> (Linux · App Lab · NPU · ROS 2)"]
-
-    L1 --> L2
-    Loop --> Docs
-    Loop --> Safety
-    L3 --> L4
-```
+![ventuno-operator 4-layer architecture](docs/architecture.svg)
 
 ### Measured in the field (local `qwen4-35B-A3B` over SSH to VENTUNO Q)
 - **Board health audit:** 4 turns, ~48 s wall clock, 1,724 Turn-1 prompt tokens, **$0 API cost**.

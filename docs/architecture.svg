@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 472" width="960" height="472" role="img" aria-label="ventuno-operator 4-layer Freehand-hybrid architecture">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b1017"/>
+      <stop offset="100%" stop-color="#111827"/>
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b"/>
+    </marker>
+    <marker id="arrowCyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/>
+    </marker>
+    <style>
+      .label { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; fill: #94a3b8; }
+      .title { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; font-size: 14px; font-weight: 700; fill: #f8fafc; }
+      .sub { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 11.5px; fill: #94a3b8; }
+      .card { fill: #161e2e; stroke: #293548; stroke-width: 1.2; rx: 10; }
+    </style>
+  </defs>
+
+  <!-- Outer background -->
+  <rect x="0" y="0" width="960" height="472" rx="14" fill="url(#bgGrad)" stroke="#1e293b" stroke-width="1.5"/>
+
+  <!-- Layer 1: Interfaces -->
+  <text x="32" y="26" class="label">1 · INTERFACES (TYPED EVENT STREAM)</text>
+  <rect x="30" y="36" width="435" height="54" rx="10" class="card"/>
+  <text x="50" y="58" class="title">ventuno-op CLI</text>
+  <text x="50" y="76" class="sub">Interactive REPL · -q one-shot · --json NDJSON</text>
+
+  <rect x="495" y="36" width="435" height="54" rx="10" class="card"/>
+  <text x="515" y="58" class="title">Web HMI / SSE</text>
+  <text x="515" y="76" class="sub">examples/embed_sse.py · run_stream() + /approve</text>
+
+  <!-- Connector L1 -> L2 -->
+  <line x1="247" y1="90" x2="247" y2="118" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="712" y1="90" x2="712" y2="118" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <!-- Layer 2: Freehand-Hybrid Harness -->
+  <rect x="30" y="122" width="900" height="118" rx="12" fill="#0f172a" stroke="#0284c7" stroke-width="1.5"/>
+  <text x="48" y="144" class="label" style="fill:#38bdf8">2 · FREEHAND-HYBRID HARNESS (ventuno_op/loop.py)</text>
+
+  <rect x="48" y="156" width="250" height="68" rx="9" fill="#162033" stroke="#1e3a5f" stroke-width="1.2"/>
+  <text x="64" y="180" class="title">Skill Router</text>
+  <text x="64" y="198" class="sub">BM25 frontmatter match</text>
+  <text x="64" y="214" class="sub">skills/ + --extra-skills-dir</text>
+
+  <line x1="298" y1="190" x2="330" y2="190" stroke="#38bdf8" stroke-width="1.6" marker-end="url(#arrowCyan)"/>
+
+  <rect x="334" y="156" width="292" height="68" rx="9" fill="#16243b" stroke="#38bdf8" stroke-width="1.4"/>
+  <text x="350" y="180" class="title">LLM Loop (Single Tool)</text>
+  <text x="350" y="198" class="sub">~1.7k tok prompt · bash(cmd)</text>
+  <text x="350" y="214" class="sub">qwen4 · inkling · Ollama · API</text>
+
+  <line x1="626" y1="190" x2="658" y2="190" stroke="#38bdf8" stroke-width="1.6" marker-end="url(#arrowCyan)"/>
+
+  <rect x="662" y="156" width="250" height="68" rx="9" fill="#162033" stroke="#1e3a5f" stroke-width="1.2"/>
+  <text x="678" y="180" class="title">Context Control</text>
+  <text x="678" y="198" class="sub">Auto spill &gt;120L → log + tail</text>
+  <text x="678" y="214" class="sub">Editable transcript · Meter</text>
+
+  <!-- Connectors L2 -> L3 -->
+  <line x1="415" y1="224" x2="415" y2="270" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="545" y1="224" x2="545" y2="270" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <!-- Layer 3: Knowledge & Safety -->
+  <text x="32" y="264" class="label">3 · SURGICAL KNOWLEDGE &amp; SAFETY</text>
+
+  <rect x="30" y="274" width="435" height="74" rx="10" fill="#11221e" stroke="#10b981" stroke-width="1.4"/>
+  <text x="50" y="298" class="title" style="fill:#6ee7b7">vq-docs (BM25 + Line-Range Read)</text>
+  <text x="50" y="317" class="sub">docs/ + VENTUNO_DOCS_DIRS + cached ros2-docs</text>
+  <text x="50" y="334" class="sub">Indexes .md &amp; .rst · ~300 tok slices, zero bloat</text>
+
+  <rect x="495" y="274" width="435" height="74" rx="10" fill="#231c11" stroke="#f59e0b" stroke-width="1.4"/>
+  <text x="515" y="298" class="title" style="fill:#fcd34d">Safety Gate (Read-Only First)</text>
+  <text x="515" y="317" class="sub">Fail-closed ApprovalRequired hook</text>
+  <text x="515" y="334" class="sub">Gates edl, flash, dd, rm -rf, apt purge, reboot</text>
+
+  <!-- Connectors L3 -> L4 -->
+  <line x1="247" y1="348" x2="247" y2="380" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="712" y1="348" x2="712" y2="380" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <!-- Layer 4: Target Hardware -->
+  <rect x="30" y="384" width="900" height="62" rx="10" fill="#17152b" stroke="#818cf8" stroke-width="1.5"/>
+  <text x="50" y="408" class="title" style="fill:#c7d2fe">4 · Target Hardware — Arduino VENTUNO Q</text>
+  <text x="50" y="429" class="sub">--target local  |  --target ssh://user@host   →   Dragonwing IQ-8275 · STM32H5 · 40 TOPS NPU · App Lab · ROS 2</text>
+</svg>
