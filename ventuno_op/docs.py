@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import json
 import math
-import os
 import re
 import sys
 from collections import Counter
@@ -13,10 +12,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Sequence
 
-from ventuno_op.config import default_docs_dir
+from ventuno_op.config import default_docs_dir, resolve_docs_dirs
 
 _HEADING_RE = re.compile(r"^(#{1,4})\s+(.+?)\s*$")
 _TOKEN_RE = re.compile(r"[a-z0-9_]+")
+_RST_ADORN_CHARS = frozenset("=-`:\.'\"~^_*+#")
 
 
 def tokenize(text: str) -> list[str]:
@@ -117,12 +117,94 @@ def _chunk_markdown(doc_name: str, path: Path, content: str) -> list[DocChunk]:
     return chunks
 
 
+def _is_rst_adornment(line: str) -> str | None:
+    stripped = line.strip()
+    if len(stripped) < 2 or len(set(stripped)) != 1:
+        return None
+    ch = stripped[0]
+    return ch if ch in _RST_ADORN_CHARS else None
+
+
+def _chunk_rst(doc_name: str, path: Path, content: str) -> list[DocChunk]:
+    lines = content.splitlines()
+    if not lines:
+        return []
+
+    heading_starts: dict[int, str] = {}
+    idx = 0
+    while idx < len(lines) - 1:
+        title = lines[idx].strip()
+        underline = _is_rst_adornment(lines[idx + 1])
+        if (
+            title
+            and underline is not None
+            and _is_rst_adornment(lines[idx]) is None
+            and not lines[idx].lstrip().startswith((".. ", "- ", "* ", "+ "))
+            and len(lines[idx + 1].strip()) >= len(title)
+        ):
+            start_idx = idx
+            if (
+                idx > 0
+                and _is_rst_adornment(lines[idx - 1]) == underline
+                and len(lines[idx - 1].strip()) >= len(title)
+            ):
+                start_idx = idx - 1
+            heading_starts[start_idx] = title
+            idx += 2
+            continue
+        idx += 1
+
+    chunks: list[DocChunk] = []
+    current_heading = doc_name
+    current_start = 1
+    current_lines: list[str] = []
+
+    for lineno, line in enumerate(lines, start=1):
+        new_heading = heading_starts.get(lineno - 1)
+        if new_heading and current_lines:
+            text = "\n".join(current_lines).strip()
+            if text:
+                chunks.append(
+                    DocChunk(
+                        doc_name=doc_name,
+                        path=path,
+                        heading=current_heading,
+                        start_line=current_start,
+                        end_line=lineno - 1,
+                        text=text,
+                    )
+                )
+            current_heading = new_heading
+            current_start = lineno
+            current_lines = [line]
+        else:
+            if new_heading and not current_lines:
+                current_heading = new_heading
+                current_start = lineno
+            current_lines.append(line)
+
+    if current_lines:
+        text = "\n".join(current_lines).strip()
+        if text:
+            chunks.append(
+                DocChunk(
+                    doc_name=doc_name,
+                    path=path,
+                    heading=current_heading,
+                    start_line=current_start,
+                    end_line=len(lines),
+                    text=text,
+                )
+            )
+    return chunks
+
+
 def _make_snippet(text: str, query_tokens: set[str], max_chars: int = 240) -> str:
     lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
     best_line = lines[0] if lines else ""
     best_hits = -1
     for ln in lines:
-        if ln.startswith("#"):
+        if ln.startswith("#") or _is_rst_adornment(ln) is not None:
             continue
         hits = sum(1 for tok in tokenize(ln) if tok in query_tokens)
         if hits > best_hits:
@@ -181,22 +263,26 @@ class DocsIndex:
         for root in resolved_dirs:
             if not root.is_dir():
                 continue
-            md_files = sorted(root.rglob("*.md"))
-            for md_path in md_files:
-                if not md_path.is_file():
-                    continue
+            doc_files = sorted(
+                p
+                for p in root.rglob("*")
+                if p.is_file()
+                and p.suffix.lower() in {".md", ".rst"}
+                and not any(part.startswith(".") for part in p.relative_to(root).parts)
+            )
+            for doc_path in doc_files:
                 # Skip internal build spec in the built-in docs folder.
-                if root == builtin_dir and md_path.name == "SPEC.md":
+                if root == builtin_dir and doc_path.name == "SPEC.md":
                     continue
-                rel_name = md_path.relative_to(root).as_posix()
+                rel_name = doc_path.relative_to(root).as_posix()
                 if rel_name in seen_names:
-                    # Deterministic override: remove previous chunks if shadowed, or keep first?
-                    # Keep first base doc and allow distinct names, or suffix?
-                    # Actually shadowing earlier doc with same name is clean; let's replace!
                     chunks = [c for c in chunks if c.doc_name != rel_name]
                 seen_names.add(rel_name)
-                content = md_path.read_text(encoding="utf-8", errors="replace")
-                chunks.extend(_chunk_markdown(rel_name, md_path, content))
+                content = doc_path.read_text(encoding="utf-8", errors="replace")
+                if doc_path.suffix.lower() == ".rst":
+                    chunks.extend(_chunk_rst(rel_name, doc_path, content))
+                else:
+                    chunks.extend(_chunk_markdown(rel_name, doc_path, content))
 
         return cls(resolved_dirs, chunks)
 
@@ -306,16 +392,7 @@ class DocsIndex:
 
 
 def _resolve_cli_docs_dirs(cli_dirs: list[str] | None) -> list[Path]:
-    dirs: list[Path] = [default_docs_dir().resolve()]
-    env_dirs = os.environ.get("VENTUNO_DOCS_DIRS", "")
-    if env_dirs:
-        for entry in env_dirs.split(os.pathsep):
-            if entry.strip():
-                dirs.append(Path(entry).expanduser().resolve())
-    if cli_dirs:
-        for entry in cli_dirs:
-            dirs.append(Path(entry).expanduser().resolve())
-    return dirs
+    return resolve_docs_dirs(extra_dirs=cli_dirs or ())
 
 
 def build_parser() -> argparse.ArgumentParser:

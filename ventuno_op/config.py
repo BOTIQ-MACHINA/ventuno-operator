@@ -17,6 +17,46 @@ def default_docs_dir() -> Path:
     return _repo_root() / "docs"
 
 
+def default_ros2_docs_cache_dir() -> Path:
+    """Return the XDG cache directory for optional upstream ROS 2 docs."""
+    xdg_cache = os.environ.get("XDG_CACHE_HOME", "").strip()
+    cache_root = Path(xdg_cache).expanduser() if xdg_cache else Path.home() / ".cache"
+    return (cache_root / "ventuno-operator" / "ros2-docs").resolve()
+
+
+def env_docs_dirs() -> list[Path]:
+    """Parse colon-separated documentation directories from VENTUNO_DOCS_DIRS."""
+    raw = os.environ.get("VENTUNO_DOCS_DIRS", "")
+    if not raw:
+        return []
+    entries = [entry.strip() for entry in raw.split(":") if entry.strip()]
+    return _coerce_paths(entries)
+
+
+def resolve_docs_dirs(
+    base_dir: Path | str | None = None,
+    extra_dirs: Iterable[str | Path] = (),
+    *,
+    include_env: bool = True,
+    include_ros2_cache: bool = True,
+) -> list[Path]:
+    """Return ordered, deduplicated documentation directories."""
+    base = (
+        Path(base_dir).expanduser().resolve()
+        if base_dir is not None
+        else default_docs_dir().resolve()
+    )
+    candidates: list[Path | str] = [base]
+    if include_ros2_cache:
+        cache_dir = default_ros2_docs_cache_dir()
+        if cache_dir.is_dir():
+            candidates.append(cache_dir)
+    if include_env:
+        candidates.extend(env_docs_dirs())
+    candidates.extend(extra_dirs)
+    return _coerce_paths(candidates)
+
+
 def default_skills_dir() -> Path:
     """Return the built-in read-only micro-skills directory."""
     return _repo_root() / "skills"
@@ -81,9 +121,11 @@ class OperatorConfig:
             self.session_dir = Path(self.session_dir).expanduser().resolve()
 
     def resolved_docs_dirs(self) -> list[Path]:
-        """Return ordered documentation directories (base first, then extras)."""
-        base = self.docs_dir if self.docs_dir is not None else default_docs_dir().resolve()
-        return _coerce_paths([base, *self.extra_docs_dirs])
+        """Return ordered documentation directories (base, cached ROS 2 docs, VENTUNO_DOCS_DIRS, extras)."""
+        return resolve_docs_dirs(
+            base_dir=self.docs_dir,
+            extra_dirs=self.extra_docs_dirs,
+        )
 
     def resolved_skills_dirs(self) -> list[Path]:
         """Return ordered skills directories (base first, then extras)."""
