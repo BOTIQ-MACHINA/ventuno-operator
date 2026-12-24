@@ -10,6 +10,11 @@ from dataclasses import dataclass
 from typing import Mapping
 from urllib.parse import urlparse
 
+# Shared control socket per (user, host, port); %C is ssh's own hash. Without it every
+# command pays a full SSH handshake (~1.4 s on the VENTUNO Q bench vs ~0.2 s multiplexed).
+DEFAULT_SSH_CONTROL_PATH = "~/.ssh/cm/%C"
+DEFAULT_SSH_CONTROL_PERSIST_S = 600
+
 
 @dataclass(frozen=True)
 class SshTarget:
@@ -67,6 +72,9 @@ class TargetRunner:
         connect_timeout_s: int = 10,
         cwd: str | None = None,
         env: Mapping[str, str] | None = None,
+        ssh_multiplex: bool = True,
+        ssh_control_path: str = DEFAULT_SSH_CONTROL_PATH,
+        ssh_control_persist_s: int = DEFAULT_SSH_CONTROL_PERSIST_S,
     ) -> None:
         self.target = target
         self.ssh_target = parse_target(target)
@@ -74,6 +82,9 @@ class TargetRunner:
         self.connect_timeout_s = connect_timeout_s
         self.cwd = cwd
         self.env = dict(env) if env is not None else None
+        self.ssh_multiplex = ssh_multiplex
+        self.ssh_control_path = os.path.expanduser(ssh_control_path)
+        self.ssh_control_persist_s = ssh_control_persist_s
 
     @property
     def is_remote(self) -> bool:
@@ -91,17 +102,37 @@ class TargetRunner:
             "-o",
             f"ConnectTimeout={self.connect_timeout_s}",
         ]
+        if self.ssh_multiplex:
+            argv.extend(
+                [
+                    "-o",
+                    "ControlMaster=auto",
+                    "-o",
+                    f"ControlPath={self.ssh_control_path}",
+                    "-o",
+                    f"ControlPersist={self.ssh_control_persist_s}",
+                ]
+            )
         if self.ssh_target.port is not None:
             argv.extend(["-p", str(self.ssh_target.port)])
         argv.append(self.ssh_target.destination)
         argv.append(f"bash -c {shlex.quote(command)}")
         return argv
 
+    def _ensure_control_dir(self) -> None:
+        """ssh does not create the ControlPath directory; make it before the first call."""
+        if not self.ssh_multiplex or self.ssh_target is None:
+            return
+        parent = os.path.dirname(self.ssh_control_path)
+        if parent:
+            os.makedirs(parent, mode=0o700, exist_ok=True)
+
     def run(self, command: str, timeout_s: int | None = None) -> CommandResult:
         """Execute a bash command and capture exit code, stdout, and stderr."""
         effective_timeout = (
             self.default_timeout_s if timeout_s is None else max(1, int(timeout_s))
         )
+        self._ensure_control_dir()
         argv = self.build_command(command)
         run_env: dict[str, str] | None = None
         if self.env is not None and not self.is_remote:
