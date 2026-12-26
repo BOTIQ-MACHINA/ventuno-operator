@@ -76,6 +76,13 @@ class TestOnboardGuards(unittest.TestCase):
         with redirect_stdout(io.StringIO()):
             self.assertEqual(bash("cat /dev/input/event0"), _DEVICE_MSG)
 
+    def test_numbered_device_nodes_are_refused(self) -> None:
+        self.assertEqual(check_command("cat /dev/video0"), _DEVICE_MSG)
+        self.assertEqual(check_command("cat /dev/hidraw0"), _DEVICE_MSG)
+        self.assertEqual(check_command("cat /dev/ttyUSB0"), _DEVICE_MSG)
+        self.assertEqual(check_command("cat /dev/ttyS0"), _DEVICE_MSG)
+        self.assertIsNone(check_command("ls -la /dev/input/"))
+
     def test_follow_flags_are_refused(self) -> None:
         self.assertEqual(check_command("tail -f /var/log/syslog"), _FOLLOW_MSG)
         self.assertEqual(check_command("journalctl -u bluetooth -f"), _FOLLOW_MSG)
@@ -117,11 +124,63 @@ class TestOnboardGuards(unittest.TestCase):
                 self.assertEqual(bash(command), _REDIRECT_MSG)
             self.assertFalse(target.exists())
 
+    def test_output_redirection_allow_and_deny_cases(self) -> None:
+        refused = (
+            "echo hi 2>/tmp/e",
+            "echo hi > /tmp/x",
+            "echo hi >> /tmp/x",
+            "echo hi >/dev/null.tmp",
+            "echo hi >/dev/null/../tmp/evil",
+            "echo hi 1>&2",
+        )
+        for command in refused:
+            self.assertEqual(check_command(command), _REDIRECT_MSG, command)
+        allowed = (
+            "echo hi >/dev/null",
+            "echo hi > /dev/null",
+            "echo hi 1>/dev/null",
+            "echo hi 2>/dev/null",
+            "echo hi 2>&1",
+        )
+        for command in allowed:
+            self.assertIsNone(check_command(command), command)
+
     def test_uptime_is_allowed_and_runs(self) -> None:
         self.assertIsNone(check_command("uptime"))
         with redirect_stdout(io.StringIO()):
             result = bash("uptime")
         self.assertTrue(result.startswith("exit=0"), result)
+
+    def test_bash_timeout_is_clamped_to_1_and_12(self) -> None:
+        completed = subprocess.CompletedProcess(
+            args="uptime",
+            returncode=0,
+            stdout="ok\n",
+            stderr="",
+        )
+        with (
+            mock.patch.object(onboard.subprocess, "run", return_value=completed) as run,
+            redirect_stdout(io.StringIO()),
+        ):
+            bash("uptime", timeout_s=99)
+            self.assertEqual(run.call_args.kwargs["timeout"], 12)
+            bash("uptime", timeout_s=0)
+            self.assertEqual(run.call_args.kwargs["timeout"], 1)
+
+    def test_bash_output_is_capped_at_3200_chars(self) -> None:
+        completed = subprocess.CompletedProcess(
+            args="uptime",
+            returncode=0,
+            stdout="x" * 5000,
+            stderr="",
+        )
+        with (
+            mock.patch.object(onboard.subprocess, "run", return_value=completed),
+            redirect_stdout(io.StringIO()),
+        ):
+            result = bash("uptime")
+        self.assertTrue(result.startswith("exit=0\n"), result)
+        self.assertEqual(len(result.split("\n", 1)[1]), 3200)
 
 
 class TestOnboardCli(unittest.TestCase):
@@ -239,6 +298,89 @@ class TestOnboardSystemPrompt(unittest.TestCase):
         )
         for needle in needles:
             self.assertNotIn(needle, lowered)
+
+
+class TestOnboardRunChecks(unittest.TestCase):
+    def test_run_checks_prints_engine_load_and_irq_delta(self) -> None:
+        class FakeConversation:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return None
+
+            def send_message(self, prompt):
+                return {"content": [{"type": "text", "text": "ok"}]}
+
+        class FakeEngine:
+            def __init__(self, *args, **kwargs):
+                return None
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return None
+
+            def create_conversation(self, **kwargs):
+                return FakeConversation()
+
+        class FakeBackend:
+            @staticmethod
+            def NPU(**kwargs):
+                return object()
+
+        class FakeLM:
+            Backend = FakeBackend
+
+            @staticmethod
+            def ThinkingConfig(**kwargs):
+                return object()
+
+            Engine = FakeEngine
+
+        irq = {"n": 0}
+
+        class FakeRuntime:
+            QNN_LIB = ""
+
+            @staticmethod
+            def ensure_env():
+                return None
+
+            @staticmethod
+            def redirect_native_logs():
+                return None
+
+            @staticmethod
+            def use_bundled_litertlm():
+                return None
+
+            @staticmethod
+            def cdsp_interrupts():
+                irq["n"] += 1
+                return irq["n"]
+
+        saved_path = list(sys.path)
+        out = io.StringIO()
+        try:
+            with (
+                tempfile.TemporaryDirectory() as tmp,
+                mock.patch.object(onboard, "scripts_dir", return_value=Path(tmp)),
+                mock.patch.object(onboard, "_import_litert_lm", return_value=FakeLM()),
+                mock.patch.object(
+                    onboard, "_import_npu_runtime", return_value=FakeRuntime()
+                ),
+                redirect_stdout(out),
+            ):
+                rc = onboard._run_checks(Path("/tmp/m.litertlm"), (("q1", "hi"),))
+        finally:
+            sys.path[:] = saved_path
+        captured = out.getvalue()
+        self.assertEqual(rc, 0)
+        self.assertIn("Engine loaded on Hexagon v75 in", captured)
+        self.assertIn("=== q1 (", captured)
+        self.assertIn("NPU irq=+", captured)
 
 
 if __name__ == "__main__":
