@@ -29,7 +29,7 @@ BLOCK_PATTERNS: list[tuple[re.Pattern[str], str]] = [
     (
         re.compile(
             r"\b(cat|head|tail|dd|xxd|hexdump)\b[^|;]*?"
-            r"/dev/(input|hidraw|video|tty|random|urandom|zero)\b"
+            r"/dev/(input|hidraw|video|tty|random|urandom|zero)"
         ),
         (
             "Refused: reading a device node blocks/hangs. Use `ls -la /dev/input/` or "
@@ -63,11 +63,10 @@ BLOCK_PATTERNS: list[tuple[re.Pattern[str], str]] = [
             "or `info <MAC>`."
         ),
     ),
-    (
-        re.compile(r"(^|[^2])>>?\s*(?!/dev/null)"),
-        "Refused: read-only operator — shell output redirection is disabled.",
-    ),
 ]
+
+_REDIRECT_MSG = "Refused: read-only operator — shell output redirection is disabled."
+_REDIRECT_TOKEN_BOUNDARY = frozenset(" \t\n\r;|&)<>")
 
 _DOCS_INDEX: DocsIndex | None = None
 _BASH_TIMEOUT_S = 10
@@ -105,11 +104,41 @@ def scripts_dir() -> Path:
     return Path("~/litert-hackathon/scripts").expanduser()
 
 
+def _redirect_target_allowed(rest: str) -> bool:
+    """Return True when rest after `>`/`>>` is `/dev/null` at a token boundary."""
+    index = 0
+    while index < len(rest) and rest[index] == " ":
+        index += 1
+    target = rest[index:]
+    if not target.startswith("/dev/null"):
+        return False
+    after = target[len("/dev/null") :]
+    return after == "" or after[0] in _REDIRECT_TOKEN_BOUNDARY
+
+
+def _has_disallowed_redirect(command: str) -> bool:
+    """Return True when any `>`/`>>` is not `/dev/null` or `>&1`."""
+    for match in re.finditer(r">>?", command):
+        rest = command[match.end() :]
+        if (
+            match.group() == ">"
+            and rest.startswith("&1")
+            and (len(rest) == 2 or rest[2] in _REDIRECT_TOKEN_BOUNDARY)
+        ):
+            continue
+        if _redirect_target_allowed(rest):
+            continue
+        return True
+    return False
+
+
 def check_command(command: str) -> str | None:
     """Return None when the command is allowed, otherwise the refusal message."""
     for pattern, message in BLOCK_PATTERNS:
         if pattern.search(command):
             return message
+    if _has_disallowed_redirect(command):
+        return _REDIRECT_MSG
     return None
 
 
@@ -127,7 +156,7 @@ def bash(command: str, timeout_s: int | None = None) -> str:
         return refusal
     if timeout_s is None:
         timeout_s = _BASH_TIMEOUT_S
-    t_lim = max(1, min(int(timeout_s or _BASH_TIMEOUT_S), 12))
+    t_lim = max(1, min(int(timeout_s), 12))
     print(f"  [TOOL] bash({command})")
     try:
         res = subprocess.run(
@@ -206,6 +235,14 @@ def _response_text(response: Any) -> str:
     )
 
 
+def _bash_tool(command: str) -> str:
+    return bash(command)
+
+
+def _docs_tool(query: str, limit: int = 3) -> str:
+    return vq_docs_search(query, limit)
+
+
 def ask(
     engine: Any,
     prompt: str,
@@ -219,7 +256,7 @@ def ask(
     started = time.perf_counter()
     with engine.create_conversation(
         messages=[{"role": "system", "content": SYSTEM}],
-        tools=[bash, vq_docs_search],
+        tools=[_bash_tool, _docs_tool],
         max_output_tokens=max_tokens,
         thinking_config=lm.ThinkingConfig(
             enable_thinking=False,

@@ -145,7 +145,7 @@ PYTHONPATH=. ~/litert-hackathon/.venv-lm/bin/python -m ventuno_op.onboard \
 
 The on-board model gets two tools:
 
-- `bash` is a hard read-only shell. Device node reads, follow flags, mutating or privileged commands, mutating `systemctl`/`bluetoothctl` verbs, and output redirection are refused before execution. Each command has a 12 s hard cap and a 3200-char output cap.
+- `bash` is a read-only command guard (a denylist, not a sandbox): Device node reads, follow flags, mutating or privileged commands, mutating `systemctl`/`bluetoothctl` verbs, and output redirection are refused before execution. Each command has a 12 s hard cap and a 3200-char output cap.
 - `vq_docs_search` runs BM25 search and line-range read over the repo's `docs/`, plus any cached ROS 2 docs.
 
 ## Measured on our board (24 Dec 2026)
