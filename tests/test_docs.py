@@ -126,7 +126,11 @@ class TestDocs(unittest.TestCase):
                 "XDG_CACHE_HOME": str(xdg_cache),
                 "VENTUNO_DOCS_DIRS": f" {dir_a} : : {dir_b} :",
             }
-            with mock.patch.dict(os.environ, env, clear=False):
+            with (
+                mock.patch.dict(os.environ, env, clear=False),
+                mock.patch("ventuno_op.config.default_ros_concepts_dir", return_value=root / "no-ros"),
+                mock.patch("ventuno_op.config.default_botiq_graph_vault_dir", return_value=root / "no-botiq"),
+            ):
                 cfg = OperatorConfig(extra_docs_dirs=[dir_extra])
                 resolved = cfg.resolved_docs_dirs()
                 self.assertEqual(
@@ -152,10 +156,14 @@ class TestDocs(unittest.TestCase):
             xdg_cache = root / "xdg-cache"
             ros2_cache = xdg_cache / "ventuno-operator" / "ros2-docs"
 
-            with mock.patch.dict(
-                os.environ,
-                {"XDG_CACHE_HOME": str(xdg_cache), "VENTUNO_DOCS_DIRS": ""},
-                clear=False,
+            with (
+                mock.patch.dict(
+                    os.environ,
+                    {"XDG_CACHE_HOME": str(xdg_cache), "VENTUNO_DOCS_DIRS": ""},
+                    clear=False,
+                ),
+                mock.patch("ventuno_op.config.default_ros_concepts_dir", return_value=root / "no-ros"),
+                mock.patch("ventuno_op.config.default_botiq_graph_vault_dir", return_value=root / "no-botiq"),
             ):
                 self.assertEqual(default_ros2_docs_cache_dir(), ros2_cache.resolve())
                 # Not included before the cache directory exists.

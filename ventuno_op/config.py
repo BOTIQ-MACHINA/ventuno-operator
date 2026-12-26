@@ -33,12 +33,23 @@ def env_docs_dirs() -> list[Path]:
     return _coerce_paths(entries)
 
 
+def default_ros_concepts_dir() -> Path:
+    """Return the pre-built ROS 2 + VENTUNO Q concepts sections directory (no Graphify)."""
+    return (Path.home() / "ros-concepts-vault" / "sections").resolve()
+
+
+def default_botiq_graph_vault_dir() -> Path:
+    """Return the clean botiq-machina Obsidian knowledge vault directory (no Graphify)."""
+    return (Path.home() / "botiq-machina" / "graph-vault").resolve()
+
+
 def resolve_docs_dirs(
     base_dir: Path | str | None = None,
     extra_dirs: Iterable[str | Path] = (),
     *,
     include_env: bool = True,
     include_ros2_cache: bool = True,
+    include_knowledge_vaults: bool = True,
 ) -> list[Path]:
     """Return ordered, deduplicated documentation directories."""
     base = (
@@ -51,6 +62,10 @@ def resolve_docs_dirs(
         cache_dir = default_ros2_docs_cache_dir()
         if cache_dir.is_dir():
             candidates.append(cache_dir)
+    if include_knowledge_vaults:
+        for vault_dir in (default_ros_concepts_dir(), default_botiq_graph_vault_dir()):
+            if vault_dir.is_dir():
+                candidates.append(vault_dir)
     if include_env:
         candidates.extend(env_docs_dirs())
     candidates.extend(extra_dirs)
@@ -105,6 +120,19 @@ class OperatorConfig:
     spill_line_limit: int = 120
     spill_head_lines: int = 40
     spill_tail_lines: int = 40
+    ane_spill_enabled: bool = field(
+        default_factory=lambda: os.environ.get("VENTUNO_ANE_SPILL", "1").strip().lower()
+        not in {"0", "false", "no", "off"}
+    )
+    ane_spill_url: str = field(
+        default_factory=lambda: os.environ.get("VENTUNO_ANE_URL", "http://127.0.0.1:18100/v1")
+    )
+    ane_spill_model: str = field(
+        default_factory=lambda: os.environ.get("VENTUNO_ANE_MODEL", "gemma4-e2b-ane")
+    )
+    ane_spill_min_bytes: int = 20_000
+    ane_spill_timeout_s: int = 30
+    ane_spill_max_input_chars: int = 48_000
     temperature: float = 0.2
     max_tokens: int = 2048
     request_timeout_s: int = 120
