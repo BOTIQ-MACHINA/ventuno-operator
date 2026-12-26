@@ -131,6 +131,23 @@ say -o hello.aiff "The access code is blue seven four nine." && afconvert -f WAV
 scp hello.wav arduino@ventunoq:litert-hackathon/
 ```
 
+## Use it as the operator
+
+On the board there is no OpenAI-compatible server. On-board mode calls the LiteRT-LM engine directly, in-process, on the Hexagon NPU.
+
+```bash
+cd ~/ventuno-operator
+PYTHONPATH=. ~/litert-hackathon/.venv-lm/bin/python -m ventuno_op.onboard \
+  "Check OS, disk, memory, and active ROS 2 nodes/topics."
+```
+
+`--smoke` runs two quick checks, one docs question and one deliberately refused command. `--model PATH` sets the model file. `--timeout N` sets the bash tool timeout (default 10 s, 12 s hard cap). Defaults can come from `VENTUNO_ONBOARD_MODEL` and `VENTUNO_ONBOARD_SCRIPTS`.
+
+The on-board model gets two tools:
+
+- `bash` is a hard read-only shell. Device node reads, follow flags, mutating or privileged commands, mutating `systemctl`/`bluetoothctl` verbs, and output redirection are refused before execution. Each command has a 12 s hard cap and a 3200-char output cap.
+- `vq_docs_search` runs BM25 search and line-range read over the repo's `docs/`, plus any cached ROS 2 docs.
+
 ## Measured on our board (24 Dec 2026)
 
 | Measurement | Value | Source |
