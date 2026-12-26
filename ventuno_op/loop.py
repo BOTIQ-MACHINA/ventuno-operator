@@ -362,6 +362,47 @@ def _call_chat_completions(
     return json.loads(body)
 
 
+def _ane_summarize_spill(output: str, config: OperatorConfig) -> str | None:
+    """Summarize a large spilled log via the local ANE lane; return None on any error."""
+    if not config.ane_spill_enabled or not config.ane_spill_url:
+        return None
+    sample = output
+    if len(sample) > config.ane_spill_max_input_chars:
+        half = config.ane_spill_max_input_chars // 2
+        sample = (
+            sample[:half]
+            + f"\n... [{len(output) - config.ane_spill_max_input_chars} middle chars truncated before summary] ...\n"
+            + sample[-half:]
+        )
+    prompt = (
+        "Summarize this large command/log output for an embedded ROS 2 engineer. "
+        "Keep EVERY error, exception, exit code, warning, timestamp, topic/node name, "
+        "file path, and exact numeric value verbatim. Drop repetitive normal lines. "
+        "Output at most 14 short lines.\n\n" + sample
+    )
+    url = config.ane_spill_url.rstrip("/") + "/chat/completions"
+    payload = {
+        "model": config.ane_spill_model,
+        "messages": [{"role": "user", "content": prompt}],
+        "max_tokens": 360,
+        "temperature": 0.1,
+        "reasoning_effort": "none",
+    }
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=config.ane_spill_timeout_s) as resp:
+            body = json.loads(resp.read().decode("utf-8", errors="replace"))
+        content = ((body.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
+        return content.strip() or None
+    except Exception:  # noqa: BLE001 — fall back silently to head+tail preview
+        return None
+
+
 def _spill_if_needed(
     output: str,
     turn: int,
@@ -381,9 +422,19 @@ def _spill_if_needed(
     head = "\n".join(lines[: config.spill_head_lines])
     tail = "\n".join(lines[-config.spill_tail_lines :])
     omitted = max(0, len(lines) - config.spill_head_lines - config.spill_tail_lines)
+    size_bytes = len(output.encode("utf-8"))
+    summary_block = ""
+    if config.ane_spill_enabled and size_bytes >= config.ane_spill_min_bytes:
+        summary = _ane_summarize_spill(output, config)
+        if summary:
+            summary_block = (
+                f"\n[ANE summary of full {size_bytes // 1024} KB output "
+                f"via {config.ane_spill_model}]:\n{summary}\n"
+            )
     preview = (
         f"{head}\n\n"
-        f"... [{omitted} lines omitted; full output ({len(lines)} lines) saved to {spill_file}] ...\n\n"
+        f"... [{omitted} lines omitted; full output ({len(lines)} lines, {size_bytes} bytes) saved to {spill_file}] ...\n"
+        f"{summary_block}\n"
         f"{tail}"
     )
     return preview, True, str(spill_file)
