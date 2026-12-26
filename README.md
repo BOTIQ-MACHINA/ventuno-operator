@@ -18,7 +18,8 @@ Most coding/ops agents break on edge hardware + local models for one of two reas
 - **~1.7k-token initial prompt** — fast prefill on local unified memory / edge GPUs.
 - **Surgical retrieval (`vq-docs`)** — deterministic Okapi BM25 search + exact line-range reads (`300` tokens instead of dumping a `25,000`-token manual).
 - **Task-routed micro-skills (`skills/`)** — tiny, read-only playbooks (`ventuno-bringup`, `app-lab-deploy`, `npu-qnn`, `gpio-peripherals`, `edl-recovery`, and `ros2-*` edge triage) loaded only when relevant.
-- **Editable context + auto stdout spill** — noisy `dmesg`/`colcon`/`journalctl` outputs (>120 lines) spill to log files with head/tail previews, and the model can prune `{transcript_path}` itself.
+- **Editable context + auto stdout spill** — noisy `dmesg`/`colcon`/`journalctl` outputs (>120 lines) spill to a log file with head/tail previews. Spills of 20 KB or more are also summarised by a local ANE lane (`VENTUNO_ANE_URL`, model `gemma4-e2b-ane`), with a silent fallback to the head/tail preview. The model can prune `{transcript_path}` itself.
+- **On-board NPU Gemma** — a LiteRT-LM build of Gemma 4 E2B runs on the VENTUNO Q's Hexagon NPU with no laptop, LAN, or cloud. See [`docs/gemma-4-e2b-on-board.md`](docs/gemma-4-e2b-on-board.md).
 - **Pure Python 3.11+ stdlib** — no `pip` dependency tree; runs on your laptop over SSH or directly on the VENTUNO Q.
 
 ---
@@ -79,6 +80,7 @@ Use `--json` for NDJSON event streaming (`turn_start`, `meter`, `tool_call`, `to
 - `docs/ventuno-q-overview.md` — IQ-8275, STM32H5 MCU, Bridge, memory/storage layout
 - `docs/app-lab-cli.md` — `arduino-app-cli` lifecycle, Bricks, logs, cleanup
 - `docs/npu-and-local-ai.md` — Hexagon NPU / QNN vs `llama.cpp` / GGUF tradeoffs
+- `docs/gemma-4-e2b-on-board.md` — install and run Gemma 4 E2B on the Hexagon NPU with LiteRT-LM (text, image, audio, tool calling)
 - `docs/ros2-on-edge.md`, `docs/ros2-qos-and-dds.md`, `docs/ros2-cli-cheatsheet.md` — QoS matrices, `ROS_DOMAIN_ID`, DDS discovery, `ros2 topic/node/doctor`
 
 To index the full official upstream ROS 2 documentation locally (not vendored into git; upstream `LICENSE`/`NOTICE` preserved):

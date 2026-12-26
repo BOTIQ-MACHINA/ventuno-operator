@@ -14,6 +14,7 @@
       .label { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; fill: #94a3b8; }
       .title { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; font-size: 14px; font-weight: 700; fill: #f8fafc; }
       .sub { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 11.5px; fill: #94a3b8; }
+      .densesub { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 10px; fill: #94a3b8; }
       .card { fill: #161e2e; stroke: #293548; stroke-width: 1.2; rx: 10; }
     </style>
   </defs>
@@ -39,36 +40,40 @@
   <rect x="30" y="122" width="900" height="118" rx="12" fill="#0f172a" stroke="#0284c7" stroke-width="1.5"/>
   <text x="48" y="144" class="label" style="fill:#38bdf8">2 · FREEHAND-HYBRID HARNESS (ventuno_op/loop.py)</text>
 
-  <rect x="48" y="156" width="250" height="68" rx="9" fill="#162033" stroke="#1e3a5f" stroke-width="1.2"/>
-  <text x="64" y="180" class="title">Skill Router</text>
-  <text x="64" y="198" class="sub">BM25 frontmatter match</text>
-  <text x="64" y="214" class="sub">skills/ + --extra-skills-dir</text>
+  <rect x="48" y="156" width="250" height="76" rx="9" fill="#162033" stroke="#1e3a5f" stroke-width="1.2"/>
+  <text x="64" y="178" class="title">Skill Router</text>
+  <text x="64" y="197" class="sub">BM25 frontmatter match</text>
+  <text x="64" y="213" class="sub">skills/ + --extra-skills-dir</text>
 
   <line x1="298" y1="190" x2="330" y2="190" stroke="#38bdf8" stroke-width="1.6" marker-end="url(#arrowCyan)"/>
 
-  <rect x="334" y="156" width="292" height="68" rx="9" fill="#16243b" stroke="#38bdf8" stroke-width="1.4"/>
-  <text x="350" y="180" class="title">LLM Loop (Single Tool)</text>
-  <text x="350" y="198" class="sub">~1.7k tok prompt · bash(cmd)</text>
-  <text x="350" y="214" class="sub">qwen4 · inkling · Ollama · API</text>
+  <rect x="334" y="156" width="292" height="76" rx="9" fill="#16243b" stroke="#38bdf8" stroke-width="1.4"/>
+  <text x="350" y="178" class="title">LLM Loop (Single Tool)</text>
+  <text x="350" y="196" class="sub">~1.7k tok prompt · bash(cmd)</text>
+  <text x="350" y="211" class="sub">qwen4 · inkling · Ollama · API</text>
+  <text x="350" y="227" class="sub">on-board Gemma 4 E2B (Hexagon NPU)</text>
 
   <line x1="626" y1="190" x2="658" y2="190" stroke="#38bdf8" stroke-width="1.6" marker-end="url(#arrowCyan)"/>
 
-  <rect x="662" y="156" width="250" height="68" rx="9" fill="#162033" stroke="#1e3a5f" stroke-width="1.2"/>
-  <text x="678" y="180" class="title">Context Control</text>
-  <text x="678" y="198" class="sub">Auto spill &gt;120L → log + tail</text>
-  <text x="678" y="214" class="sub">Editable transcript · Meter</text>
+  <rect x="662" y="156" width="250" height="76" rx="9" fill="#162033" stroke="#1e3a5f" stroke-width="1.2"/>
+  <text x="678" y="178" class="title">Context Control</text>
+  <text x="678" y="193" class="densesub">Auto spill &gt;120L → log + head/tail</text>
+  <text x="678" y="205" class="densesub">≥20 KB: ANE summary (best-effort)</text>
+  <text x="678" y="217" class="densesub">gemma4-e2b-ane @ VENTUNO_ANE_URL</text>
+  <text x="678" y="229" class="densesub">127.0.0.1:18100/v1 · silent→head+tail</text>
 
   <!-- Connectors L2 -> L3 -->
-  <line x1="415" y1="224" x2="415" y2="270" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow)"/>
-  <line x1="545" y1="224" x2="545" y2="270" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="415" y1="232" x2="415" y2="270" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="545" y1="232" x2="545" y2="270" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow)"/>
 
   <!-- Layer 3: Knowledge & Safety -->
   <text x="32" y="264" class="label">3 · SURGICAL KNOWLEDGE &amp; SAFETY</text>
 
   <rect x="30" y="274" width="435" height="74" rx="10" fill="#11221e" stroke="#10b981" stroke-width="1.4"/>
-  <text x="50" y="298" class="title" style="fill:#6ee7b7">vq-docs (BM25 + Line-Range Read)</text>
-  <text x="50" y="317" class="sub">docs/ + VENTUNO_DOCS_DIRS + cached ros2-docs</text>
-  <text x="50" y="334" class="sub">Indexes .md &amp; .rst · ~300 tok slices, zero bloat</text>
+  <text x="50" y="296" class="title" style="fill:#6ee7b7">vq-docs (BM25 + Line-Range Read)</text>
+  <text x="50" y="313" class="sub">docs/ + VENTUNO_DOCS_DIRS + cached ros2-docs</text>
+  <text x="50" y="329" class="densesub">+ optional vaults: ros-concepts-vault/sections · graph-vault</text>
+  <text x="50" y="343" class="densesub">Indexes .md &amp; .rst · ~300 tok slices, zero bloat</text>
 
   <rect x="495" y="274" width="435" height="74" rx="10" fill="#231c11" stroke="#f59e0b" stroke-width="1.4"/>
   <text x="515" y="298" class="title" style="fill:#fcd34d">Safety Gate (Read-Only First)</text>

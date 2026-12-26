@@ -2,9 +2,15 @@
 
 The Dragonwing IQ-8275 integrates a **40 TOPS Qualcomm Hexagon Tensor Processor (HTP / NPU)**, an **Adreno 623 GPU**, and **16 GB LPDDR5** shared across CPU, GPU, and NPU.
 
+## Local LLM on the Hexagon NPU
+
+The board NPU path is **LiteRT-LM** with the Qualcomm `.litertlm` build of Gemma 4 E2B for QCS8275, run through the `mostlyheath/google-litert-hackathon` examples. It is not Ollama: Ollama runs on the CPU only and never touches the Hexagon NPU.
+
+The install runbook, the exact model file and byte size, the NPU evidence line, and measured timings are in [gemma-4-e2b-on-board.md](gemma-4-e2b-on-board.md). Read that page before planning disk space; the model alone is 2.72 GB.
+
 ## Execution Backends
 
-1. **Qualcomm QNN / Hexagon HTP (`llama.cpp` Hexagon backend, GenieX, LiteRT-LM):**
+1. **Qualcomm QNN / Hexagon HTP (`llama.cpp` Hexagon backend, LiteRT-LM):**
    - Highest efficiency and prefill throughput for supported quantized graphs.
    - Strict quantization and memory-layout requirements.
 2. **Adreno GPU (Vulkan / OpenCL via `llama.cpp`):**
