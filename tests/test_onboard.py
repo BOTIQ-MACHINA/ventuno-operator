@@ -12,6 +12,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
+from ventuno_op import onboard
 from ventuno_op.config import default_docs_dir
 from ventuno_op.docs import DocsIndex
 from ventuno_op.onboard import (
@@ -153,6 +154,28 @@ class TestOnboardCli(unittest.TestCase):
         self.assertIn("/nonexistent/x.litertlm", message)
         self.assertIn("gemma-4-e2b-on-board.md", message)
         self.assertEqual(len(message.strip().splitlines()), 1)
+
+    def test_cli_timeout_sets_bash_timeout(self) -> None:
+        saved = onboard._BASH_TIMEOUT_S
+        captured: dict[str, int] = {}
+
+        def fake_run_checks(model: Path, checks: object) -> int:
+            captured["timeout"] = onboard._BASH_TIMEOUT_S
+            return 0
+
+        try:
+            with (
+                tempfile.NamedTemporaryFile(suffix=".litertlm") as model,
+                mock.patch.object(onboard, "_run_checks", fake_run_checks),
+            ):
+                rc = main(["--timeout", "5", "--model", model.name, "q"])
+                self.assertEqual(rc, 0)
+                self.assertEqual(captured["timeout"], 5)
+                rc = main(["--model", model.name, "q"])
+                self.assertEqual(rc, 0)
+                self.assertEqual(captured["timeout"], 10)
+        finally:
+            onboard._BASH_TIMEOUT_S = saved
 
     def test_help_exits_zero(self) -> None:
         proc = subprocess.run(

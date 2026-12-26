@@ -70,6 +70,7 @@ BLOCK_PATTERNS: list[tuple[re.Pattern[str], str]] = [
 ]
 
 _DOCS_INDEX: DocsIndex | None = None
+_BASH_TIMEOUT_S = 10
 
 _SMOKE_CHECKS: tuple[tuple[str, str], ...] = (
     (
@@ -112,18 +113,21 @@ def check_command(command: str) -> str | None:
     return None
 
 
-def bash(command: str, timeout_s: int = 10) -> str:
+def bash(command: str, timeout_s: int | None = None) -> str:
     """Run a read-only bash command on the local board and return captured output.
 
     Args:
         command: Shell command to run.
-        timeout_s: Timeout in seconds. Clamped to 1..12.
+        timeout_s: Timeout in seconds. Uses the CLI `--timeout` value when
+            omitted. Clamped to 1..12.
     """
     refusal = check_command(command)
     if refusal is not None:
         print(f"  [BLOCKED] bash({command}) -> {refusal}")
         return refusal
-    t_lim = max(1, min(int(timeout_s or 10), 12))
+    if timeout_s is None:
+        timeout_s = _BASH_TIMEOUT_S
+    t_lim = max(1, min(int(timeout_s or _BASH_TIMEOUT_S), 12))
     print(f"  [TOOL] bash({command})")
     try:
         res = subprocess.run(
@@ -280,7 +284,9 @@ def _run_checks(model: Path, checks: Sequence[tuple[str, str]]) -> int:
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Parse argv, verify the model file, and run smoke checks or a one-shot query."""
+    global _BASH_TIMEOUT_S
     args = build_parser().parse_args(list(argv) if argv is not None else None)
+    _BASH_TIMEOUT_S = args.timeout
     model = Path(args.model).expanduser() if args.model else default_model_path()
     if not model.is_file():
         print(
