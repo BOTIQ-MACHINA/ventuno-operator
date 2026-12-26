@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 import io
 import os
 import subprocess
@@ -285,6 +286,25 @@ class TestOnboardDocsTool(unittest.TestCase):
             misses = vq_docs_search("zzzznonexistentterm", index=index)
         self.assertIn("npu-and-local-ai.md", hits)
         self.assertEqual(misses, "No matching documentation found.")
+
+
+class TestOnboardRegisteredTools(unittest.TestCase):
+    def test_registered_tools_match_prompt_names_and_primitive_args(self) -> None:
+        self.assertEqual(
+            [t.__name__ for t in onboard.TOOLS],
+            ["bash", "vq_docs_search"],
+        )
+        primitive = {str, int, "str", "int", float, bool}
+        for tool in onboard.TOOLS:
+            self.assertTrue(tool.__doc__)
+            for param in inspect.signature(tool).parameters.values():
+                self.assertIn(param.annotation, primitive)
+        with redirect_stdout(io.StringIO()):
+            bash_out = onboard._tool_bash("uptime")
+            docs_out = onboard._tool_vq_docs_search("Hexagon NPU Q4_0")
+        self.assertIsInstance(bash_out, str)
+        self.assertIn("exit=", bash_out)
+        self.assertIn("npu-and-local-ai.md", docs_out)
 
 
 class TestOnboardSystemPrompt(unittest.TestCase):

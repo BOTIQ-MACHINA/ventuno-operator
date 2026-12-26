@@ -235,12 +235,23 @@ def _response_text(response: Any) -> str:
     )
 
 
-def _bash_tool(command: str) -> str:
+def _tool_bash(command: str) -> str:
+    """Run a read-only bash command on the local board.
+    Args: command is the shell command to run.
+    """
     return bash(command)
 
 
-def _docs_tool(query: str, limit: int = 3) -> str:
+def _tool_vq_docs_search(query: str, limit: int = 3) -> str:
+    """Search VENTUNO Q documentation and return matching excerpts.
+    Args: query is the search string; limit is the max hits (default 3).
+    """
     return vq_docs_search(query, limit)
+
+
+_tool_bash.__name__ = "bash"
+_tool_vq_docs_search.__name__ = "vq_docs_search"
+TOOLS = [_tool_bash, _tool_vq_docs_search]
 
 
 def ask(
@@ -256,7 +267,7 @@ def ask(
     started = time.perf_counter()
     with engine.create_conversation(
         messages=[{"role": "system", "content": SYSTEM}],
-        tools=[_bash_tool, _docs_tool],
+        tools=TOOLS,
         max_output_tokens=max_tokens,
         thinking_config=lm.ThinkingConfig(
             enable_thinking=False,
