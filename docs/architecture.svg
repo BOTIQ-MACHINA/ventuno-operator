@@ -38,7 +38,7 @@
 
   <!-- Layer 2: Freehand-Hybrid Harness -->
   <rect x="30" y="122" width="900" height="118" rx="12" fill="#0f172a" stroke="#0284c7" stroke-width="1.5"/>
-  <text x="48" y="144" class="label" style="fill:#38bdf8">2 · FREEHAND-HYBRID HARNESS (ventuno_op/loop.py)</text>
+  <text x="48" y="144" class="label" style="fill:#38bdf8">2 · FREEHAND-HYBRID HARNESS (ventuno_op/loop.py · ventuno_op/onboard.py)</text>
 
   <rect x="48" y="156" width="250" height="76" rx="9" fill="#162033" stroke="#1e3a5f" stroke-width="1.2"/>
   <text x="64" y="178" class="title">Skill Router</text>
@@ -49,9 +49,9 @@
 
   <rect x="334" y="156" width="292" height="76" rx="9" fill="#16243b" stroke="#38bdf8" stroke-width="1.4"/>
   <text x="350" y="178" class="title">LLM Loop (Single Tool)</text>
-  <text x="350" y="196" class="sub">~1.7k tok prompt · bash(cmd)</text>
-  <text x="350" y="211" class="sub">qwen4 · inkling · Ollama · API</text>
-  <text x="350" y="227" class="sub">on-board Gemma 4 E2B (Hexagon NPU)</text>
+  <text x="350" y="196" class="sub">on-board Gemma 4 E2B · Hexagon NPU</text>
+  <text x="350" y="211" class="densesub">LiteRT-LM · in-process · ~1.7k · bash(cmd)</text>
+  <text x="350" y="227" class="densesub">alt: laptop qwen4 / OpenAI-compat API</text>
 
   <line x1="626" y1="190" x2="658" y2="190" stroke="#38bdf8" stroke-width="1.6" marker-end="url(#arrowCyan)"/>
 
@@ -86,6 +86,7 @@
 
   <!-- Layer 4: Target Hardware -->
   <rect x="30" y="384" width="900" height="62" rx="10" fill="#17152b" stroke="#818cf8" stroke-width="1.5"/>
-  <text x="50" y="408" class="title" style="fill:#c7d2fe">4 · Target Hardware — Arduino VENTUNO Q</text>
-  <text x="50" y="429" class="sub">--target local  |  --target ssh://user@host   →   Dragonwing IQ-8275 · STM32H5 · 40 TOPS NPU · App Lab · ROS 2</text>
+  <text x="50" y="403" class="title" style="fill:#c7d2fe">4 · Target Hardware — Arduino VENTUNO Q</text>
+  <text x="50" y="420" class="sub">--target local  |  --target ssh://user@host   →   Dragonwing IQ-8275 · STM32H5 · 40 TOPS NPU · App Lab · ROS 2</text>
+  <text x="50" y="436" class="densesub">default lane: LiteRT-LM engine on the Hexagon v75 NPU (Gemma 4 E2B, in-process, no server)</text>
 </svg>

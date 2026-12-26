@@ -1,6 +1,6 @@
 # ventuno-operator
 
-**An MIT open-source, Freehand-hybrid AI operator for the Arduino VENTUNO Q** — built to run fast on local 9B–35B models (`qwen4-35B-A3B`, `inkling`, Ollama / `llama.cpp`) as well as frontier APIs, with **zero external Python dependencies**.
+**An MIT open-source, Freehand-hybrid AI operator for the Arduino VENTUNO Q**, built for local models on the board's Hexagon NPU by default (Gemma 4 E2B via LiteRT-LM), plus laptop-driven local (`qwen4` / `llama.cpp` / Ollama) and frontier APIs, with **zero external Python dependencies**.
 
 > **Linux MPU (Dragonwing IQ-8275) · STM32H5 MCU · 40 TOPS Hexagon NPU · Arduino App Lab · ROS 2**
 
@@ -28,7 +28,18 @@ Most coding/ops agents break on edge hardware + local models for one of two reas
 
 ![ventuno-operator 4-layer architecture](docs/architecture.svg)
 
-### Measured in the field (local `qwen4-35B-A3B` over SSH to VENTUNO Q)
+## Measured in the field
+
+### On-board Gemma 4 E2B (Hexagon NPU, LiteRT-LM) — measured on a VENTUNO Q, 24 Dec 2026
+- engine load 0.66 s · docs index 15,761 chunks / 4,745 docs in 3.1 s · peak RSS 942 MiB · text answer 0.55 s / +44 NPU interrupts
+- live health audit (`uptime`, `free -m`, `df -h /`): 3.01 s, +242 IRQs, exact live numbers reported
+- datasheet lookup via `vq_docs_search`: 2.48 s, +190 IRQs, correct answer (1.71 A; MP5077GG-Z)
+- abstention (info not in docs): 1.65 s, +132 IRQs — said it cannot know, guessed nothing
+- tool turns: one tool turn 1.82 s; combined kiosk + Bluetooth diagnostic 8.66 s (+722); blocked device-node read 1.94 s (+168); Bluetooth diagnostic 2.75 s (+210)
+- 36-question board + ROS 2 bench: 44.9 s total, 0.92 s median, 1.25 s mean; recall 27/28; ROS 2 10/10; hardware datasheet 10/12; abstention 8/8; 30/36 auto-verified, 31/36 hand-verified
+- vision: `parrot.jpg` 0.70 s load / 2.60 s gen / 1,217 MiB; live camera frame 0.76 s load / 3.73 s gen / 1,211 MiB, +272 IRQs
+
+### Laptop-driven local qwen4-35B-A3B (comparison) — over SSH to VENTUNO Q
 - **Board health audit:** 4 turns, ~48 s wall clock, 1,724 Turn-1 prompt tokens, **$0 API cost**.
 - **ROS 2 graph triage:** 5 turns — isolated a `ROS_AUTOMATIC_DISCOVERY_RANGE` (`LOCALHOST` vs `SUBNET` daemon) mismatch, enumerated live nodes/topics, measured topic `hz` & JPEG frame freshness, and flagged a dead-input topic (`0` publishers / `1` subscriber) without touching state.
 
@@ -36,7 +47,22 @@ Most coding/ops agents break on edge hardware + local models for one of two reas
 
 ## Quick Start
 
-Clone and run directly with Python `>=3.11` (no `pip install` required):
+1. Install the model on the board. Follow [`docs/gemma-4-e2b-on-board.md`](docs/gemma-4-e2b-on-board.md).
+
+2. On the board, clone and run the operator directly on the NPU:
+
+```bash
+git clone https://github.com/BOTIQ-MACHINA/ventuno-operator.git ~/ventuno-operator
+cd ~/ventuno-operator
+PYTHONPATH=. ~/litert-hackathon/.venv-lm/bin/python -m ventuno_op.onboard \
+  "Check OS, disk, memory, and active ROS 2 nodes/topics."
+```
+
+`--smoke` runs two quick checks. `--model PATH` sets the model file. `--timeout N` sets the bash tool timeout (default 10 s, 12 s hard cap).
+
+### Driving the board from a laptop
+
+Use this path when you do not want to run the model on the board. Clone and run with Python `>=3.11` (no `pip install` required):
 
 ```bash
 git clone https://github.com/BOTIQ-MACHINA/ventuno-operator.git
